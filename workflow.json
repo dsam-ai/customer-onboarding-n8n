@@ -1,0 +1,241 @@
+{
+  "name": "Customer Onboarding Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "onboard-client",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "1a2b3c4d-0001-0001-0001-000000000001",
+      "name": "Webhook - New Client Form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "name": "={{ $json.body.company }} - Onboarding",
+        "driveId": "My Drive",
+        "folderIdOrPath": "Client Folders"
+      },
+      "id": "1a2b3c4d-0002-0002-0002-000000000002",
+      "name": "Google Drive - Create Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [450, 300],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_GOOGLE_DRIVE_CREDENTIAL_ID",
+          "name": "Google Drive Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SENDER_EMAIL }}",
+        "toEmail": "={{ $node['Webhook - New Client Form'].json.body.email }}",
+        "subject": "Welcome to the Team, {{ $node['Webhook - New Client Form'].json.body.name }}! 🎉",
+        "emailType": "html",
+        "message": "<html><body><h2>Welcome aboard, {{ $node['Webhook - New Client Form'].json.body.name }}!</h2><p>We're thrilled to have <strong>{{ $node['Webhook - New Client Form'].json.body.company }}</strong> on the <strong>{{ $node['Webhook - New Client Form'].json.body.plan }}</strong> plan.</p><p>Your dedicated workspace has been set up and our team will be in touch within 24 hours to walk you through everything.</p><p>In the meantime, here's what happens next:</p><ul><li>✅ Account setup confirmation (this email)</li><li>📅 Onboarding call scheduled within 48 hours</li><li>📚 Welcome kit sent to your inbox</li><li>🚀 Go live within 5 business days</li></ul><p>Best regards,<br>The Onboarding Team</p></body></html>"
+      },
+      "id": "1a2b3c4d-0003-0003-0003-000000000003",
+      "name": "Gmail - Welcome Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [700, 200],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "YOUR_GOOGLE_SHEET_ID",
+        "sheetName": "CRM",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $node['Webhook - New Client Form'].json.body.name }}",
+            "Company": "={{ $node['Webhook - New Client Form'].json.body.company }}",
+            "Email": "={{ $node['Webhook - New Client Form'].json.body.email }}",
+            "Plan": "={{ $node['Webhook - New Client Form'].json.body.plan }}",
+            "Status": "Onboarding",
+            "Drive Folder": "={{ $node['Google Drive - Create Folder'].json.webViewLink }}",
+            "Created At": "={{ $now.toISO() }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "1a2b3c4d-0004-0004-0004-000000000004",
+      "name": "Google Sheets - Add to CRM",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [700, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": []
+        },
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an expert B2B SaaS customer success manager. Write warm, professional, personalized onboarding messages. Keep it under 200 words.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Write a personalized onboarding message for: Name: {{ $node['Webhook - New Client Form'].json.body.name }}, Company: {{ $node['Webhook - New Client Form'].json.body.company }}, Plan: {{ $node['Webhook - New Client Form'].json.body.plan }}. Include specific tips relevant to their plan tier, mention the Drive workspace we created for them, and set expectations for the first 30 days.\"\n    }\n  ],\n  \"temperature\": 0.7,\n  \"max_tokens\": 400\n}",
+        "options": {}
+      },
+      "id": "1a2b3c4d-0005-0005-0005-000000000005",
+      "name": "Groq AI - Generate Personalized Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [950, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_GROQ_CREDENTIAL_ID",
+          "name": "Groq API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SENDER_EMAIL }}",
+        "toEmail": "={{ $node['Webhook - New Client Form'].json.body.email }}",
+        "subject": "Your Personalized Onboarding Plan - {{ $node['Webhook - New Client Form'].json.body.company }}",
+        "emailType": "html",
+        "message": "=<html><body><h2>Hi {{ $node['Webhook - New Client Form'].json.body.name }},</h2><p>{{ $node['Groq AI - Generate Personalized Message'].json.choices[0].message.content }}</p><hr/><p><strong>Your Resources:</strong><br/>📁 Drive Workspace: <a href='{{ $node['Google Drive - Create Folder'].json.webViewLink }}'>Click here to access</a></p><p>Questions? Reply to this email or book a call with your success manager.</p><p>Best,<br/>Customer Success Team</p></body></html>"
+      },
+      "id": "1a2b3c4d-0006-0006-0006-000000000006",
+      "name": "Gmail - Personalized Onboarding Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [1200, 300],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": true, \"message\": \"Onboarding initiated for {{ $node['Webhook - New Client Form'].json.body.name }} from {{ $node['Webhook - New Client Form'].json.body.company }}\", \"folder\": \"{{ $node['Google Drive - Create Folder'].json.webViewLink }}\" }"
+      },
+      "id": "1a2b3c4d-0007-0007-0007-000000000007",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1450, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - New Client Form": {
+      "main": [
+        [
+          {
+            "node": "Google Drive - Create Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive - Create Folder": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Welcome Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Google Sheets - Add to CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Groq AI - Generate Personalized Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - Add to CRM": {
+      "main": [
+        [
+          {
+            "node": "Groq AI - Generate Personalized Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq AI - Generate Personalized Message": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Personalized Onboarding Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Personalized Onboarding Email": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    { "name": "automation" },
+    { "name": "onboarding" },
+    { "name": "saas" },
+    { "name": "groq-ai" }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "n8nVersion": "1.68.0"
+  }
+}
